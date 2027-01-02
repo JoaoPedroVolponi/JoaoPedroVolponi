@@ -1,0 +1,42 @@
+name: Painel do perfil
+
+on:
+  schedule:
+    - cron: "17 */12 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - scripts/painel.py
+      - .github/workflows/painel.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: painel
+
+jobs:
+  gerar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Gerar SVGs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PAINEL_TOKEN: ${{ secrets.PAINEL_TOKEN }} # opcional: inclui repositórios privados
+        run: python3 scripts/painel.py "$RUNNER_TEMP/painel"
+
+      # A branch é recriada com um único commit, para o histórico não crescer.
+      - name: Publicar na branch "painel"
+        run: |
+          git checkout --orphan painel-novo
+          git rm -rfq .
+          cp "$RUNNER_TEMP"/painel/*.svg .
+          git add -- *.svg
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qm "Atualiza painel"
+          git push -f origin HEAD:painel
